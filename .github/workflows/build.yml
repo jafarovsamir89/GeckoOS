@@ -1,0 +1,36 @@
+name: Gecko R1 kernel
+on:
+  push:
+    paths:
+      - '.github/workflows/build.yml'
+      - 'patch_gecko.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch upstream
+        run: git clone --depth 1 --branch 0.1.0 https://github.com/CodeZombie/goodluckOS.git
+      - name: Patch
+        run: python3 patch_gecko.py goodluckOS
+      - name: Compile
+        run: |
+          cd goodluckOS/kernel
+          docker buildx build --platform linux/amd64 --output type=local,dest=./out .
+      - name: Verify output
+        run: |
+          test -s goodluckOS/kernel/out/android_boot_a33_panel2.img
+          cd goodluckOS/kernel/out
+          sha256sum android_boot_a33_panel2.img > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gecko-R1-kernel
+          path: |
+            goodluckOS/kernel/out/android_boot_a33_panel2.img
+            goodluckOS/kernel/out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
