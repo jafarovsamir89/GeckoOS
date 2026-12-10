@@ -1,0 +1,33 @@
+name: Gecko R2 continuous clock
+on:
+  push:
+    paths:
+      - '.github/workflows/r2.yml'
+      - 'patch_r2.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone --depth 1 --branch 0.1.0 https://github.com/CodeZombie/goodluckOS.git
+      - run: python3 patch_r2.py goodluckOS
+      - name: Compile
+        run: |
+          cd goodluckOS/kernel
+          docker buildx build --platform linux/amd64 --output type=local,dest=./out .
+      - name: Verify output
+        run: |
+          cd goodluckOS/kernel/out
+          test -s android_boot_a33_panel2.img
+          sha256sum android_boot_a33_panel2.img > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gecko-R2-kernel
+          path: |
+            goodluckOS/kernel/out/android_boot_a33_panel2.img
+            goodluckOS/kernel/out/SHA256SUMS.txt
+          if-no-files-found: error
