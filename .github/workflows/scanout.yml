@@ -1,0 +1,35 @@
+name: Gecko ARM scanout diagnostic
+on:
+  push:
+    branches: [diagnostics/r2-scanout]
+    paths: ['diagnostics/gecko-frame.c', '.github/workflows/scanout.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install ARM compiler and emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+      - name: Build and test static ARMv7 tool
+        run: |
+          arm-linux-gnueabihf-gcc -std=gnu11 -Os -Wall -Wextra -Werror -static -s -I/usr/arm-linux-gnueabihf/include/drm diagnostics/gecko-frame.c -o gecko-frame
+          file gecko-frame
+          qemu-arm -cpu cortex-a7 ./gecko-frame --test > test.log
+          grep -qx 'PASS' test.log
+          sha256sum gecko-frame > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gecko-Frame-ARM
+          path: |
+            gecko-frame
+            SHA256SUMS.txt
+            diagnostics/gecko-frame.c
+          if-no-files-found: error
