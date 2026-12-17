@@ -1,0 +1,84 @@
+diff --git a/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c b/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
+--- a/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
++++ b/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
+@@ -10,6 +10,7 @@
+ #include <linux/component.h>
+ #include <linux/crc-ccitt.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/of_address.h>
+ #include <linux/phy/phy-mipi-dphy.h>
+ #include <linux/phy/phy.h>
+@@ -714,13 +715,28 @@
+ }
+ 
++static bool sun6i_dsi_gecko_panel2(struct mipi_dsi_device *device)
++{
++	struct device_node *np;
++	u32 id;
++
++	if (!device)
++		return false;
++
++	np = device->dev.of_node;
++	return of_device_is_compatible(np, "boe,jd9366") &&
++	       !of_property_read_u32(np, "panel-id", &id) && id == 2;
++}
++
+ static void sun6i_dsi_encoder_enable(struct drm_encoder *encoder)
+ {
+ 	struct drm_display_mode *mode = &encoder->crtc->state->adjusted_mode;
+ 	struct sun6i_dsi *dsi = encoder_to_sun6i_dsi(encoder);
+ 	struct mipi_dsi_device *device = dsi->device;
+ 	union phy_configure_opts opts = { };
+ 	struct phy_configure_opts_mipi_dphy *cfg = &opts.mipi_dphy;
++	bool gecko = sun6i_dsi_gecko_panel2(device);
++	u32 ctl0 = SUN6I_DSI_BASIC_CTL0_ECC_EN | SUN6I_DSI_BASIC_CTL0_CRC_EN;
+ 	u16 delay;
+ 	int err;
+ 
+ 	DRM_DEBUG_DRIVER("Enabling DSI output\n");
+@@ -737,8 +753,10 @@
+ 	 */
+ 	regmap_write(dsi->regs, SUN6I_DSI_CTL_REG, SUN6I_DSI_CTL_EN);
+ 
+-	regmap_write(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG,
+-		     SUN6I_DSI_BASIC_CTL0_ECC_EN | SUN6I_DSI_BASIC_CTL0_CRC_EN);
++	/* Gecko factory lcd_dsi_eotp = 1. */
++	if (gecko && !(device->mode_flags & MIPI_DSI_MODE_NO_EOT_PACKET))
++		ctl0 |= SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN;
++	regmap_write(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG, ctl0);
+ 
+ 	regmap_write(dsi->regs, SUN6I_DSI_TRANS_START_REG, 10);
+ 	regmap_write(dsi->regs, SUN6I_DSI_TRANS_ZERO_REG, 0);
+@@ -792,6 +810,15 @@
+ 	udelay(1000);
+ 
+ 	sun6i_dsi_start(dsi, DSI_START_HSD);
++
++	if (gecko) {
++		err = regmap_read(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG, &ctl0);
++		if (err)
++			dev_warn(dsi->dev, "Gecko R5: DSI readback failed %d\n", err);
++		else
++			dev_info(dsi->dev, "Gecko R5: DSI BASIC_CTL0=%#x EoTp=%u\n",
++				 ctl0, !!(ctl0 & SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN));
++	}
+ }
+ 
+ static void sun6i_dsi_encoder_disable(struct drm_encoder *encoder)
+@@ -1000,8 +1027,13 @@
+ 	int ret;
+ 
+ 	ret = sun6i_dsi_inst_wait_for_completion(dsi);
+-	if (ret < 0)
++	if (ret < 0) {
++		if (sun6i_dsi_gecko_panel2(dsi->device))
++			dev_warn_ratelimited(dsi->dev,
++				"Gecko R5: previous DSI instruction failed %d before type %#x\n",
++				ret, msg->type);
+ 		sun6i_dsi_inst_abort(dsi);
++	}
+ 
+ 	regmap_write(dsi->regs, SUN6I_DSI_CMD_CTL_REG,
+ 		     SUN6I_DSI_CMD_CTL_RX_OVERFLOW |
