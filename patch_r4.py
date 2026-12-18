@@ -75,6 +75,7 @@ def patch(root):
     unsigned int i;
     u8 packet[2];
     ssize_t ret;
+    u8 mode;
 
     for (i = 0; i < ARRAY_SIZE(seq); i++) {
         if (seq[i].delay_ms) {
@@ -93,6 +94,13 @@ def patch(root):
             return ret < 0 ? ret : -EIO;
         }
     }
+
+    ret = mipi_dsi_dcs_read(dsi, MIPI_DCS_GET_POWER_MODE, &mode, sizeof(mode));
+    if (ret != sizeof(mode))
+        dev_warn(&dsi->dev,
+                 "Gecko R7: GET_POWER_MODE read returned %zd\\n", ret);
+    else
+        dev_info(&dsi->dev, "Gecko R7: GET_POWER_MODE=%#02x\\n", mode);
 
     dev_info(&dsi->dev, "Gecko R3 selected: U-Boot LCD sequence completed\\n");
     return 0;
