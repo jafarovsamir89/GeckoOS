@@ -1,0 +1,74 @@
+--- a/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
++++ b/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
+@@ -751,13 +751,10 @@
+ 	/*
+ 	 * Enable the DSI block.
+ 	 */
+ 	regmap_write(dsi->regs, SUN6I_DSI_CTL_REG, SUN6I_DSI_CTL_EN);
+ 
+-	/* Gecko factory lcd_dsi_eotp = 1. */
+-	if (gecko && !(device->mode_flags & MIPI_DSI_MODE_NO_EOT_PACKET))
+-		ctl0 |= SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN;
+ 	regmap_write(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG, ctl0);
+ 
+ 	regmap_write(dsi->regs, SUN6I_DSI_TRANS_START_REG, 10);
+ 	regmap_write(dsi->regs, SUN6I_DSI_TRANS_ZERO_REG, 0);
+ 
+@@ -787,10 +784,23 @@
+ 	phy_configure(dsi->dphy, &opts);
+ 	phy_power_on(dsi->dphy);
+ 
+ 	if (dsi->panel)
+ 		drm_panel_prepare(dsi->panel);
++
++	/*
++	 * The Gecko boot flow sends panel DCS initialization before starting
++	 * high-speed video. Enable the factory EoTp bit after DCS setup and
++	 * before entering the high-speed video mode.
++	 */
++	if (gecko && !(device->mode_flags & MIPI_DSI_MODE_NO_EOT_PACKET)) {
++		err = regmap_update_bits(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG,
++					 SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN,
++					 SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN);
++		if (err)
++			dev_warn(dsi->dev, "Gecko R6: EoTp update failed %d\n", err);
++	}
+ 
+ 	/*
+ 	 * FIXME: This should be moved after the switch to HS mode.
+ 	 *
+ 	 * Unfortunately, once in HS mode, it seems like we're not
+@@ -810,15 +820,17 @@
+ 	udelay(1000);
+ 
+ 	sun6i_dsi_start(dsi, DSI_START_HSD);
+ 
+ 	if (gecko) {
++		dev_info(dsi->dev,
++			 "Gecko R6: EoTp ordering complete before high-speed video\n");
+ 		err = regmap_read(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG, &ctl0);
+ 		if (err)
+-			dev_warn(dsi->dev, "Gecko R5: DSI readback failed %d\n", err);
++			dev_warn(dsi->dev, "Gecko R6: DSI readback failed %d\n", err);
+ 		else
+-			dev_info(dsi->dev, "Gecko R5: DSI BASIC_CTL0=%#x EoTp=%u\n",
++			dev_info(dsi->dev, "Gecko R6: DSI BASIC_CTL0=%#x EoTp=%u\n",
+ 				 ctl0, !!(ctl0 & SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN));
+ 	}
+ }
+ 
+ static void sun6i_dsi_encoder_disable(struct drm_encoder *encoder)
+@@ -1028,11 +1040,11 @@
+ 
+ 	ret = sun6i_dsi_inst_wait_for_completion(dsi);
+ 	if (ret < 0) {
+ 		if (sun6i_dsi_gecko_panel2(dsi->device))
+ 			dev_warn_ratelimited(dsi->dev,
+-				"Gecko R5: previous DSI instruction failed %d before type %#x\n",
++				"Gecko R6: previous DSI instruction failed %d before type %#x\n",
+ 				ret, msg->type);
+ 		sun6i_dsi_inst_abort(dsi);
+ 	}
+ 
+ 	regmap_write(dsi->regs, SUN6I_DSI_CMD_CTL_REG,
+
