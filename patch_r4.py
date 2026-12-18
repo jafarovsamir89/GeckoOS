@@ -98,9 +98,9 @@ def patch(root):
     ret = mipi_dsi_dcs_read(dsi, MIPI_DCS_GET_POWER_MODE, &mode, sizeof(mode));
     if (ret != sizeof(mode))
         dev_warn(&dsi->dev,
-                 "Gecko R7: GET_POWER_MODE read returned %zd\\n", ret);
+                 "Gecko R7: GET_POWER_MODE read returned %%zd\\n", ret);
     else
-        dev_info(&dsi->dev, "Gecko R7: GET_POWER_MODE=%#02x\\n", mode);
+        dev_info(&dsi->dev, "Gecko R7: GET_POWER_MODE=%%#02x\\n", mode);
 
     dev_info(&dsi->dev, "Gecko R3 selected: U-Boot LCD sequence completed\\n");
     return 0;
