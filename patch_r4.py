@@ -76,6 +76,8 @@ def patch(root):
     u8 packet[2];
     ssize_t ret;
     u8 mode;
+    u8 pixel_format;
+    u8 display_mode;
 
     for (i = 0; i < ARRAY_SIZE(seq); i++) {
         if (seq[i].delay_ms) {
@@ -101,6 +103,23 @@ def patch(root):
                  "Gecko R7: GET_POWER_MODE read returned %%zd\\n", ret);
     else
         dev_info(&dsi->dev, "Gecko R7: GET_POWER_MODE=%%#02x\\n", mode);
+
+    ret = mipi_dsi_dcs_get_pixel_format(dsi, &pixel_format);
+    if (ret)
+        dev_warn(&dsi->dev,
+                 "Gecko R8: GET_PIXEL_FORMAT read returned %%d\\n", ret);
+    else
+        dev_info(&dsi->dev,
+                 "Gecko R8: GET_PIXEL_FORMAT=%%#02x\\n", pixel_format);
+
+    ret = mipi_dsi_dcs_read(dsi, MIPI_DCS_GET_DISPLAY_MODE,
+                            &display_mode, sizeof(display_mode));
+    if (ret != sizeof(display_mode))
+        dev_warn(&dsi->dev,
+                 "Gecko R8: GET_DISPLAY_MODE read returned %%zd\\n", ret);
+    else
+        dev_info(&dsi->dev,
+                 "Gecko R8: GET_DISPLAY_MODE=%%#02x\\n", display_mode);
 
     dev_info(&dsi->dev, "Gecko R3 selected: U-Boot LCD sequence completed\\n");
     return 0;
