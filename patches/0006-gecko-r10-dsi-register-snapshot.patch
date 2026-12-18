@@ -1,0 +1,118 @@
+--- a/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
++++ b/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
+@@ -727,6 +727,35 @@ static bool sun6i_dsi_gecko_panel2(struct mipi_dsi_device *device)
+ 	       !of_property_read_u32(np, "panel-id", &id) && id == 2;
+ }
+ 
++static void sun6i_dsi_gecko_snapshot(struct sun6i_dsi *dsi,
++				     const char *stage)
++{
++	static const u32 offsets[] = {
++		0x000, 0x004, 0x008, 0x00c, 0x010, 0x014, 0x018, 0x01c,
++		0x020, 0x044, 0x048, 0x04c, 0x07c, 0x080, 0x090,
++	};
++	unsigned int i;
++	u32 value;
++	int ret;
++
++	if (!sun6i_dsi_gecko_panel2(dsi->device))
++		return;
++
++	dev_info(dsi->dev,
++		 "Gecko R10: %s clocks bus=%lu mod=%lu\n", stage,
++		 clk_get_rate(dsi->bus_clk), clk_get_rate(dsi->mod_clk));
++	for (i = 0; i < ARRAY_SIZE(offsets); i++) {
++		ret = regmap_read(dsi->regs, offsets[i], &value);
++		if (ret)
++			dev_warn(dsi->dev,
++				 "Gecko R10: %s DSI[%#x] read failed %d\n",
++				 stage, offsets[i], ret);
++		else
++			dev_info(dsi->dev, "Gecko R10: %s DSI[%#x]=%#x\n",
++				 stage, offsets[i], value);
++	}
++}
++
+ static void sun6i_dsi_encoder_enable(struct drm_encoder *encoder)
+ {
+ 	struct drm_display_mode *mode = &encoder->crtc->state->adjusted_mode;
+@@ -744,8 +773,13 @@ static void sun6i_dsi_encoder_enable(struct drm_encoder *encoder)
+ 	if (err)
+ 		dev_warn(dsi->dev, "failed to enable VCC-DSI supply: %d\n", err);
+ 
++	if (gecko)
++		sun6i_dsi_gecko_snapshot(dsi, "pre-reset");
++
+ 	reset_control_deassert(dsi->reset);
+ 	clk_prepare_enable(dsi->mod_clk);
++	if (gecko)
++		sun6i_dsi_gecko_snapshot(dsi, "post-reset");
+ 
+ 	/*
+ 	 * Enable the DSI block.
+@@ -810,6 +843,8 @@ static void sun6i_dsi_encoder_enable(struct drm_encoder *encoder)
+ 	udelay(1000);
+ 
+ 	sun6i_dsi_start(dsi, DSI_START_HSD);
++	if (gecko)
++		sun6i_dsi_gecko_snapshot(dsi, "high-speed-video");
+ 
+ 	if (gecko) {
+ 		err = regmap_read(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG, &ctl0);
+--- a/drivers/phy/allwinner/phy-sun6i-mipi-dphy.c
++++ b/drivers/phy/allwinner/phy-sun6i-mipi-dphy.c
+@@ -178,13 +178,45 @@ struct sun6i_dphy {
+ 	enum sun6i_dphy_direction		direction;
+ };
+ 
++static void sun6i_dphy_gecko_snapshot(struct sun6i_dphy *dphy,
++				      const char *stage)
++{
++	static const u32 offsets[] = {
++		0x00, 0x04, 0x08, 0x10, 0x14, 0x18, 0x1c, 0x20,
++		0x30, 0x34, 0x38, 0x40, 0x4c, 0x50, 0x54, 0x58, 0x5c,
++	};
++	unsigned int i;
++	u32 value;
++	int ret;
++
++	if (dphy->direction != SUN6I_DPHY_DIRECTION_TX)
++		return;
++
++	dev_info(&dphy->phy->dev,
++		 "Gecko R10: %s D-PHY mod-clock=%lu Hz\n", stage,
++		 clk_get_rate(dphy->mod_clk));
++	for (i = 0; i < ARRAY_SIZE(offsets); i++) {
++		ret = regmap_read(dphy->regs, offsets[i], &value);
++		if (ret)
++			dev_warn(&dphy->phy->dev,
++				 "Gecko R10: %s D-PHY[%#x] read failed %d\n",
++				 stage, offsets[i], ret);
++		else
++			dev_info(&dphy->phy->dev,
++				 "Gecko R10: %s D-PHY[%#x]=%#x\n",
++				 stage, offsets[i], value);
++	}
++}
++
+ static int sun6i_dphy_init(struct phy *phy)
+ {
+ 	struct sun6i_dphy *dphy = phy_get_drvdata(phy);
+ 
++	sun6i_dphy_gecko_snapshot(dphy, "pre-reset");
+ 	reset_control_deassert(dphy->reset);
+ 	clk_prepare_enable(dphy->mod_clk);
+ 	clk_set_rate_exclusive(dphy->mod_clk, 150000000);
++	sun6i_dphy_gecko_snapshot(dphy, "post-reset");
+ 
+ 	return 0;
+ }
+@@ -355,6 +389,7 @@ static int sun6i_dphy_tx_power_on(struct sun6i_dphy *dphy)
+ 	regmap_write(dphy->regs, SUN6I_DPHY_GCTL_REG,
+ 		     SUN6I_DPHY_GCTL_LANE_NUM(dphy->config.lanes) |
+ 		     SUN6I_DPHY_GCTL_EN);
++	sun6i_dphy_gecko_snapshot(dphy, "high-speed-video");
+ 
+ 	return 0;
+ }
+
