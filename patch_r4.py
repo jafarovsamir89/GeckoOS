@@ -85,6 +85,17 @@ def patch(root):
             continue;
         }
 
+        if (seq[i].cmd == 0x29) {
+            packet[0] = 0x3a;
+            packet[1] = 0x77;
+            ret = mipi_dsi_dcs_write_buffer(dsi, packet, sizeof(packet));
+            if (ret != sizeof(packet))
+                dev_warn(&dsi->dev,
+                         "Gecko R9: SET_PIXEL_FORMAT 0x77 returned %%zd\\n", ret);
+            else
+                dev_info(&dsi->dev, "Gecko R9: SET_PIXEL_FORMAT 0x77 sent\\n");
+        }
+
         packet[0] = seq[i].cmd;
         if (seq[i].argc)
             packet[1] = seq[i].value;
@@ -107,10 +118,10 @@ def patch(root):
     ret = mipi_dsi_dcs_get_pixel_format(dsi, &pixel_format);
     if (ret)
         dev_warn(&dsi->dev,
-                 "Gecko R8: GET_PIXEL_FORMAT read returned %%d\\n", ret);
+                 "Gecko R9: GET_PIXEL_FORMAT read returned %%d\\n", ret);
     else
         dev_info(&dsi->dev,
-                 "Gecko R8: GET_PIXEL_FORMAT=%%#02x\\n", pixel_format);
+                 "Gecko R9: GET_PIXEL_FORMAT=%%#02x\\n", pixel_format);
 
     ret = mipi_dsi_dcs_read(dsi, MIPI_DCS_GET_DISPLAY_MODE,
                             &display_mode, sizeof(display_mode));
