@@ -1,0 +1,44 @@
+name: Gecko R6 DSI EoTp after panel init
+on:
+  push:
+    branches: [diagnostics/r6-eotp-after-panel-init]
+    paths: [.github/workflows/gecko-r6-eotp-after-panel-init.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and patch goodluckOS 0.1.0
+        run: |
+          git clone --depth 1 --branch 0.1.0 https://github.com/CodeZombie/goodluckOS.git upstream
+          test "$(git -C upstream rev-parse --short=7 HEAD)" = 4f30497
+          python3 patch_r4.py upstream
+          cp patches/0004-gecko-r5-eotp.patch upstream/kernel/patches/
+          cp patches/0005-gecko-r6-eotp-after-panel-init.patch upstream/kernel/patches/
+      - name: Cross compile
+        run: docker buildx build --output type=local,dest=out upstream/kernel
+      - name: Verify boot image
+        run: |
+          set -eo pipefail
+          python3 verify_r3.py --selected out/android_boot_a33_panel2.img | tee out/verification.txt
+          python3 - <<'PY' | tee -a out/verification.txt
+          from pathlib import Path
+          from verify_r3 import validate_boot
+          boot = Path("out/android_boot_a33_panel2.img").read_bytes()
+          for marker in (b"Gecko R4: defer reset", b"Gecko R6: EoTp ordering complete", b"Gecko R6: DSI BASIC_CTL0="):
+              if validate_boot(boot, marker) != len(boot):
+                  raise ValueError("Unexpected boot trailer")
+          print("Verified R4 panel and R5 DSI host markers")
+          PY
+          sha256sum out/android_boot_a33_panel2.img out/dtb/ga36mb-a33-panel2.dtb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gecko-R6-eotp-after-panel-init-boot
+          if-no-files-found: error
+          path: |
+            out/android_boot_a33_panel2.img
+            out/dtb/ga36mb-a33-panel2.dtb
+            out/verification.txt
