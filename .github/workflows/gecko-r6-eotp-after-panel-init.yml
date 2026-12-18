@@ -18,7 +18,6 @@ jobs:
           python3 patch_r4.py upstream
           cp patches/0004-gecko-r5-eotp.patch upstream/kernel/patches/
           cp patches/0005-gecko-r6-eotp-after-panel-init.patch upstream/kernel/patches/
-          cp patches/0006-gecko-r7-power-mode-readback.patch upstream/kernel/patches/
       - name: Cross compile
         run: docker buildx build --output type=local,dest=out upstream/kernel
       - name: Verify boot image
