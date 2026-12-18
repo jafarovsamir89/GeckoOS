@@ -1,4 +1,4 @@
-name: Gecko R7 panel power-mode readback
+name: Gecko R7 panel power-mode readback (generated driver)
 on:
   push:
     branches: [diagnostics/r6-eotp-after-panel-init]
