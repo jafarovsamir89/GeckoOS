@@ -1,4 +1,4 @@
-name: Gecko R6 DSI EoTp after panel init
+name: Gecko R7 panel power-mode readback
 on:
   push:
     branches: [diagnostics/r6-eotp-after-panel-init]
@@ -18,6 +18,7 @@ jobs:
           python3 patch_r4.py upstream
           cp patches/0004-gecko-r5-eotp.patch upstream/kernel/patches/
           cp patches/0005-gecko-r6-eotp-after-panel-init.patch upstream/kernel/patches/
+          cp patches/0006-gecko-r7-power-mode-readback.patch upstream/kernel/patches/
       - name: Cross compile
         run: docker buildx build --output type=local,dest=out upstream/kernel
       - name: Verify boot image
@@ -28,15 +29,16 @@ jobs:
           from pathlib import Path
           from verify_r3 import validate_boot
           boot = Path("out/android_boot_a33_panel2.img").read_bytes()
-          for marker in (b"Gecko R4: defer reset", b"Gecko R6: EoTp ordering complete", b"Gecko R6: DSI BASIC_CTL0="):
+          for marker in (b"Gecko R4: defer reset", b"Gecko R6: EoTp ordering complete",
+                         b"Gecko R6: DSI BASIC_CTL0=", b"Gecko R7: GET_POWER_MODE"):
               if validate_boot(boot, marker) != len(boot):
                   raise ValueError("Unexpected boot trailer")
-          print("Verified R4 panel and R5 DSI host markers")
+          print("Verified R4 panel, R6 DSI host, and R7 DCS readback markers")
           PY
           sha256sum out/android_boot_a33_panel2.img out/dtb/ga36mb-a33-panel2.dtb
       - uses: actions/upload-artifact@v4
         with:
-          name: Gecko-R6-eotp-after-panel-init-boot
+          name: Gecko-R7-power-mode-readback-boot
           if-no-files-found: error
           path: |
             out/android_boot_a33_panel2.img
